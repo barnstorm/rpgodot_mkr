@@ -1093,7 +1093,16 @@ func from_dict(d: Dictionary, battler_script: Script = null) -> void:
 	var actor_data: Dictionary = d.get("actors", {})
 	for id in actor_data:
 		if battler_script != null and battler_script.has_method("from_dict"):
-			actors[id] = battler_script.from_dict(actor_data[id])
+			var b: Variant = battler_script.from_dict(actor_data[id])
+			actors[id] = b
+			# A restored battler has no rule-system binding: RPGBattler.from_dict() is static and
+			# cannot attach it. Without this, snapshot() falls back to raw saved fields and loses
+			# the class growth/equipment bonuses that hit and damage formulas read (dex, atk...).
+			# No `is RPGBattler` guard: battler_script() is fixed to rpg_battler.gd, so a script
+			# that returns something else should fail here instead of loading a battler that
+			# silently never binds — the very bug this block fixes.
+			if rules != null and rules.has_method("attach"):
+				rules.attach(b)
 		else:
 			actors[id] = actor_data[id]
 	event_changes = d.get("event_changes", {}).duplicate(true)

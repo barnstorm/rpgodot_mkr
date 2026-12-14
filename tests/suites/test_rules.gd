@@ -247,6 +247,30 @@ func test_battler_roundtrip() -> void:
 	assert_true(back.snapshot().has("atk"))
 
 
+## A saved game rebuilds its actors with RPGGameState.from_dict(); they must come back with the
+## rule system attached, or the hit/damage formulas read dex/atk as 0 and every attack misses.
+func test_state_from_dict_rebinds_rules_for_restored_actors() -> void:
+	var hero := rules.new_actor_battler("hero", 5)
+	var dex: int = int(rules.effective_stat(hero, "dex"))
+	var atk: int = int(rules.effective_stat(hero, "atk"))
+	assert_true(dex > 0 and atk > 0, "growth applied before save")
+	var data := RPGProjectData.open("res://rpg")
+	var saved := RPGGameState.new(data)
+	saved.rules = rules
+	saved.actors["hero"] = hero
+	var loaded := RPGGameState.new(data)
+	loaded.rules = rules
+	loaded.from_dict(saved.to_dict(), RPGBattler)
+	var back: RPGBattler = loaded.actor("hero")
+	assert_true(back != null, "actor restored")
+	assert_eq(back.rules, rules, "the very rule system is rebound on load")
+	assert_eq(int(rules.effective_stat(back, "dex")), dex, "dex survives the save")
+	assert_eq(int(rules.effective_stat(back, "atk")), atk, "atk survives the save")
+	var snap := back.snapshot()
+	assert_true(snap.has("dex") and int(snap.dex) == dex, "snapshot carries dex for hit formulas")
+	assert_true(snap.has("atk") and int(snap.atk) == atk, "snapshot carries atk for damage")
+
+
 func test_osr_example_rules() -> void:
 	var odb = FakeDB.new()
 	odb.add("classes", {"id": "fighter", "name": "Fighter", "hit_die": 8, "exp_table": [0, 2000, 4000, 8000, 16000]})
